@@ -9,9 +9,6 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.api(routes::api::routes).health("/up");
         })
-        .with_middleware(|middleware, _| {
-            middleware.trust_hosts(["ulan.example.com"]);
-        })
         .with_errors(|errors, _| {
             errors.respond(errors::respond);
         })
