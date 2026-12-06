@@ -12,6 +12,5 @@ pub fn configure() -> ApplicationBuilder {
         ("APP_DEBUG", "true"),
         ("CACHE_STORE", "memory"),
         ("OTEL_SDK_DISABLED", "true"),
-        ("SESSION_DRIVER", "memory"),
     ])
 }
