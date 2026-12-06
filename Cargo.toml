@@ -22,3 +22,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[dev-dependencies]
+tracing-subscriber = "0.3"

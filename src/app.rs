@@ -13,7 +13,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.trust_hosts(["ulan.example.com"]);
         })
         .with_errors(|errors, _| {
-            errors.respond(|response, _error, _request| errors::as_json(response));
+            errors.respond(errors::respond);
         })
 }
 
