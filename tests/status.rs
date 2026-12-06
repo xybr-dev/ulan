@@ -233,3 +233,55 @@ fn it_drops_fractions_of_a_second_from_the_json() {
         "2026-12-06T14:00:00+08:00"
     );
 }
+
+#[test]
+fn it_says_tomorrow_when_a_watch_runs_past_midnight() {
+    let products = page(
+        r#"<div>Thunderstorm Watch #VISPRSD<br />
+Issued at 11:00 PM 06 December 2026<br />
+<br />
+Thunderstorm is MORE LIKELY to develop over #Leyte within 12 hours.</div>"#,
+    );
+
+    let status = assess(&products, centroid("Leyte", "Hilongos"), "2026-12-06T15:30:00Z");
+
+    assert_eq!(status.level, Level::Watch);
+    assert_eq!(
+        status.summary,
+        "Thunderstorms possible until 11:00 AM tomorrow. No advisory near you yet."
+    );
+}
+
+#[test]
+fn it_says_tomorrow_when_the_expected_window_crosses_midnight() {
+    let products = page(
+        r#"<div>Thunderstorm Advisory No. 6  #VISPRSD<br />
+Issued at 11:40 PM 06 December 2026<br />
+<br />
+Rainshowers are expected over #Leyte(Hilongos) within the next 30 minutes to an hour.</div>"#,
+    );
+
+    let status = assess(&products, centroid("Leyte", "Hilongos"), "2026-12-06T15:45:00Z");
+
+    assert_eq!(
+        status.summary,
+        "Rain expected in Hilongos, 12:10 AM to 12:40 AM tomorrow."
+    );
+}
+
+#[test]
+fn it_names_the_day_only_on_the_end_of_a_range_that_spans_midnight() {
+    let products = page(
+        r#"<div>Thunderstorm Advisory No. 6  #VISPRSD<br />
+Issued at 11:10 PM 06 December 2026<br />
+<br />
+Rainshowers are expected over #Leyte(Hilongos) within the next 30 minutes to an hour.</div>"#,
+    );
+
+    let status = assess(&products, centroid("Leyte", "Hilongos"), "2026-12-06T15:15:00Z");
+
+    assert_eq!(
+        status.summary,
+        "Rain expected in Hilongos, 11:40 PM to 12:10 AM tomorrow."
+    );
+}

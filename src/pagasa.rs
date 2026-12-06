@@ -1,6 +1,10 @@
+use laravel::cache;
+use laravel::http::client;
 use laravel::time::tz::{Offset, TimeZone};
-use laravel::time::{SignedDuration, Timestamp, civil};
+use laravel::time::{SignedDuration, Timestamp, ToSpan, civil};
 use serde::{Serialize, Serializer};
+
+const VISAYAS_PAGE: &str = "https://www.pagasa.dost.gov.ph/regional-forecast/visprsd";
 
 /// PAGASA publishes Philippine time, a fixed UTC+8 with no daylight saving.
 const PHILIPPINE_TIME: Offset = Offset::constant(8);
@@ -114,6 +118,25 @@ impl Watch {
             to: self.issued_at + self.horizon.max,
         }
     }
+}
+
+/// The current products from PAGASA's Visayas page, fetched at most once every two minutes.
+pub async fn current_products() -> laravel::Result<Vec<Product>> {
+    let html = cache::remember("pagasa:visprsd", 2.minutes(), async || {
+        let response = client::get(VISAYAS_PAGE)
+            .timeout(10.seconds())
+            .retry(2, 500.milliseconds())
+            .total_timeout(20.seconds())
+            .await?;
+        let html = response.text().into_owned();
+
+        parse_page(&html)?;
+
+        Ok(html)
+    })
+    .await?;
+
+    Ok(parse_page(&html)?)
 }
 
 /// Reads the Thunderstorm Watches and Advisories from a PAGASA regional forecast page, newest first.
@@ -360,4 +383,9 @@ pub fn clock(timestamp: Timestamp) -> String {
         .to_zoned_datetime(TimeZone::fixed(PHILIPPINE_TIME))
         .strftime("%-I:%M %p")
         .to_string()
+}
+
+/// The calendar date in Philippine time.
+pub fn local_date(timestamp: Timestamp) -> civil::Date {
+    timestamp.to_zoned_datetime(TimeZone::fixed(PHILIPPINE_TIME)).date()
 }

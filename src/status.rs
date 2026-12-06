@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::pagasa::{Advisory, Area, Product, Statement, Watch, Window, clock, serialize_local};
+use crate::pagasa::{Advisory, Area, Product, Statement, Watch, Window, clock, local_date, serialize_local};
 use crate::places::{Coordinates, Nearby, Places};
 
 pub const DEFAULT_RADIUS_KM: f64 = 15.0;
@@ -63,7 +63,7 @@ pub fn assess(products: &[Product], point: Coordinates, radius_km: f64, now: Tim
     let watch = watch(products, &nearby, now);
 
     let level = level(&expected, &experienced, watch.is_some());
-    let summary = summary(level, &expected, &experienced, watch.as_ref());
+    let summary = summary(level, &expected, &experienced, watch.as_ref(), now);
 
     Status {
         level,
@@ -172,7 +172,7 @@ fn level(expected: &[Hit], experienced: &[Hit], watch: bool) -> Level {
 }
 
 /// One short line that fits an iOS notification.
-fn summary(level: Level, expected: &[Hit], experienced: &[Hit], watch: Option<&WatchHit>) -> String {
+fn summary(level: Level, expected: &[Hit], experienced: &[Hit], watch: Option<&WatchHit>, now: Timestamp) -> String {
     let mut all: Vec<(&Hit, bool)> = experienced
         .iter()
         .map(|hit| (hit, true))
@@ -184,7 +184,7 @@ fn summary(level: Level, expected: &[Hit], experienced: &[Hit], watch: Option<&W
         return match watch {
             Some(watch) => format!(
                 "Thunderstorms possible until {}. No advisory near you yet.",
-                clock(watch.until)
+                clock_on(watch.until, now)
             ),
             None => "No thunderstorm advisory near you. That doesn't guarantee dry weather.".to_owned(),
         };
@@ -196,9 +196,12 @@ fn summary(level: Level, expected: &[Hit], experienced: &[Hit], watch: Option<&W
     };
 
     let mut line = if raining {
-        format!("Rain now in {place}, may persist until {}.", clock(lead.window.to))
+        format!(
+            "Rain now in {place}, may persist until {}.",
+            clock_on(lead.window.to, now)
+        )
     } else {
-        format!("Rain expected in {place}, {}.", range(lead.window))
+        format!("Rain expected in {place}, {}.", range(lead.window, now))
     };
 
     let others: Vec<String> = all[1..]
@@ -213,6 +216,19 @@ fn summary(level: Level, expected: &[Hit], experienced: &[Hit], watch: Option<&W
     line
 }
 
-fn range(window: Window) -> String {
-    format!("{} to {}", clock(window.from), clock(window.to))
+/// A clock time, with "tomorrow" or the date when it isn't today in Philippine time.
+fn clock_on(timestamp: Timestamp, now: Timestamp) -> String {
+    let (day, today) = (local_date(timestamp), local_date(now));
+
+    if day == today {
+        clock(timestamp)
+    } else if today.tomorrow().is_ok_and(|tomorrow| tomorrow == day) {
+        format!("{} tomorrow", clock(timestamp))
+    } else {
+        format!("{} on {}", clock(timestamp), day.strftime("%b %-d"))
+    }
+}
+
+fn range(window: Window, now: Timestamp) -> String {
+    format!("{} to {}", clock(window.from), clock_on(window.to, now))
 }
