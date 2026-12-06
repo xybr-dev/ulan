@@ -108,6 +108,29 @@ fn it_drops_an_advisory_once_its_two_hours_are_up() {
 }
 
 #[test]
+fn it_drops_an_expected_window_that_has_passed_while_the_rest_of_the_advisory_is_still_live() {
+    let products = page(
+        r#"<div>Thunderstorm Advisory No. 9  #VISPRSD<br />
+Issued at 07:34 PM 06 December 2026<br />
+<br />
+Rainshowers are expected over #Leyte(Hindang) within the next 30 minutes to an hour.<br />
+<br />
+The above conditions are being experienced in #Leyte(Hilongos) which may persist within 1 to 2 hours and may affect nearby areas.</div>"#,
+    );
+    let border = Coordinates {
+        lat: 10.5487,
+        lon: 124.79707,
+    };
+
+    // 8:53 PM, after Hindang's 8:04 PM to 8:34 PM window but within Hilongos' two hours.
+    let status = assess(&products, border, "2026-12-06T12:53:00Z");
+
+    assert!(status.expected.is_empty(), "{:?}", status.expected);
+    assert_eq!(names(&status.experienced), ["Hilongos"]);
+    assert_eq!(status.level, Level::Nearby);
+}
+
+#[test]
 fn it_reports_clear_once_the_watch_has_also_expired() {
     let status = assess(&live(), centroid("Leyte", "Hilongos"), "2026-12-06T15:00:00Z");
 

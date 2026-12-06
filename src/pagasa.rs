@@ -81,18 +81,6 @@ impl Area {
 }
 
 impl Advisory {
-    /// An advisory looks only as far ahead as its longest statement.
-    pub fn valid_until(&self) -> Timestamp {
-        let longest = [&self.expected, &self.experienced]
-            .into_iter()
-            .flatten()
-            .map(|statement| statement.horizon.max)
-            .max()
-            .unwrap_or_default();
-
-        self.issued_at + longest
-    }
-
     /// When the rain is due to arrive.
     pub fn expected_window(&self) -> Option<Window> {
         let statement = self.expected.as_ref()?;

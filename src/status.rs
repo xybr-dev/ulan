@@ -77,12 +77,13 @@ pub fn assess(products: &[Product], point: Coordinates, radius_km: f64, now: Tim
 }
 
 /// For each nearby municipality, only the newest advisory that names it counts.
+/// Each statement lapses on its own window, so a live statement never keeps a finished one alive.
 fn hits(products: &[Product], nearby: &[Nearby<'_>], now: Timestamp) -> (Vec<Hit>, Vec<Hit>) {
     let mut advisories: Vec<&Advisory> = products
         .iter()
         .filter_map(|product| match product {
-            Product::Advisory(advisory) if advisory.valid_until() > now => Some(advisory),
-            _ => None,
+            Product::Advisory(advisory) => Some(advisory),
+            Product::Watch(_) => None,
         })
         .collect();
     advisories.sort_by_key(|advisory| std::cmp::Reverse(advisory.issued_at));
@@ -92,17 +93,21 @@ fn hits(products: &[Product], nearby: &[Nearby<'_>], now: Timestamp) -> (Vec<Hit
     let mut experienced = Vec::new();
 
     for advisory in advisories {
+        let live = |window: Option<Window>| window.filter(|window| window.to > now);
+        let experienced_window = live(advisory.experienced_window());
+        let expected_window = live(advisory.expected_window());
+
         for near in nearby {
             if settled.contains(&near.municipality.psgc) {
                 continue;
             }
 
-            if let Some(window) = advisory.experienced_window()
+            if let Some(window) = experienced_window
                 && names(advisory.experienced.as_ref(), near)
             {
                 settled.insert(near.municipality.psgc.clone());
                 experienced.push(hit(advisory, near, window));
-            } else if let Some(window) = advisory.expected_window()
+            } else if let Some(window) = expected_window
                 && names(advisory.expected.as_ref(), near)
             {
                 settled.insert(near.municipality.psgc.clone());
