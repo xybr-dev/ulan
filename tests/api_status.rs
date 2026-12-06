@@ -115,6 +115,36 @@ async fn it_answers_502_and_caches_nothing_when_the_page_has_changed(app: Applic
     app.get(hilongos()).await.assert_status(502);
 
     assert!(!cache::has("pagasa:visprsd").await?);
+    assert!(cache::has("pagasa:visprsd:failure").await?);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn it_leaves_pagasa_alone_for_a_while_after_a_failure(app: Application) {
+    let http = client::fake().with(PAGASA, client::failed_connection());
+    afternoon(&app);
+
+    app.get(hilongos()).await.assert_status(502);
+    let sent = http.sent().len();
+    app.get(hilongos())
+        .await
+        .assert_status(502)
+        .assert_json_path("message", "PAGASA's thunderstorm advisories are unavailable.");
+
+    http.assert_sent_count(sent);
+}
+
+#[laravel::test]
+async fn it_tries_pagasa_again_once_the_failure_has_been_forgotten(app: Application) {
+    let http = client::fake().with(PAGASA, client::failed_connection());
+    afternoon(&app);
+
+    app.get(hilongos()).await.assert_status(502);
+    let sent = http.sent().len();
+
+    app.travel(46.seconds());
+    app.get(hilongos()).await.assert_status(502);
+
+    assert!(http.sent().len() > sent);
 }

@@ -16,11 +16,9 @@ pub struct Location {
 }
 
 pub async fn show(Query(location): Query<Location>) -> laravel::Result<Json<Status>> {
-    let products = pagasa::current_products().await.map_err(|error| {
-        tracing::error!(%error, "couldn't read PAGASA's thunderstorm advisories");
-
-        laravel::abort_with(502, "PAGASA's thunderstorm advisories are unavailable.")
-    })?;
+    let products = pagasa::current_products()
+        .await
+        .map_err(|_| laravel::abort_with(502, "PAGASA's thunderstorm advisories are unavailable."))?;
 
     let point = Coordinates {
         lat: location.lat,

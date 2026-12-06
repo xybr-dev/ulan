@@ -5,6 +5,9 @@ use laravel::time::{SignedDuration, Timestamp, ToSpan, civil};
 use serde::{Serialize, Serializer};
 
 const VISAYAS_PAGE: &str = "https://www.pagasa.dost.gov.ph/regional-forecast/visprsd";
+const PAGE_KEY: &str = "pagasa:visprsd";
+const FAILURE_KEY: &str = "pagasa:visprsd:failure";
+const FAILURE_MEMORY_SECONDS: i64 = 45;
 
 /// PAGASA publishes Philippine time, a fixed UTC+8 with no daylight saving.
 const PHILIPPINE_TIME: Offset = Offset::constant(8);
@@ -120,9 +123,34 @@ impl Watch {
     }
 }
 
+/// PAGASA's page couldn't be fetched or read.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct Unavailable(String);
+
 /// The current products from PAGASA's Visayas page, fetched at most once every two minutes.
-pub async fn current_products() -> laravel::Result<Vec<Product>> {
-    let html = cache::remember("pagasa:visprsd", 2.minutes(), async || {
+/// After a failure, PAGASA is left alone for a short while and the same failure is returned.
+pub async fn current_products() -> Result<Vec<Product>, Unavailable> {
+    if let Ok(Some(reason)) = cache::get::<String>(FAILURE_KEY).await {
+        return Err(Unavailable(reason));
+    }
+
+    match fetch_products().await {
+        Ok(products) => Ok(products),
+        Err(reason) => {
+            tracing::error!(%reason, "couldn't read PAGASA's thunderstorm advisories");
+
+            if let Err(error) = cache::put(FAILURE_KEY, &reason, FAILURE_MEMORY_SECONDS.seconds()).await {
+                tracing::warn!(%error, "couldn't remember the PAGASA failure");
+            }
+
+            Err(Unavailable(reason))
+        }
+    }
+}
+
+async fn fetch_products() -> Result<Vec<Product>, String> {
+    let html = cache::remember(PAGE_KEY, 2.minutes(), async || {
         let response = client::get(VISAYAS_PAGE)
             .timeout(10.seconds())
             .retry(2, 500.milliseconds())
@@ -134,9 +162,10 @@ pub async fn current_products() -> laravel::Result<Vec<Product>> {
 
         Ok(html)
     })
-    .await?;
+    .await
+    .map_err(|error| error.to_string())?;
 
-    Ok(parse_page(&html)?)
+    parse_page(&html).map_err(|error| error.to_string())
 }
 
 /// Reads the Thunderstorm Watches and Advisories from a PAGASA regional forecast page, newest first.
