@@ -1,5 +1,9 @@
+use laravel::time::tz::{Offset, TimeZone};
 use laravel::time::{SignedDuration, Timestamp, civil};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+
+/// PAGASA publishes Philippine time, a fixed UTC+8 with no daylight saving.
+const PHILIPPINE_TIME: Offset = Offset::constant(8);
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Error {
@@ -57,7 +61,9 @@ pub struct Horizon {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Window {
+    #[serde(serialize_with = "serialize_local")]
     pub from: Timestamp,
+    #[serde(serialize_with = "serialize_local")]
     pub to: Timestamp,
 }
 
@@ -222,7 +228,7 @@ fn issued_at(text: &str) -> Result<Timestamp, Error> {
     let error = || Error::IssueTime(text.clone());
 
     civil::DateTime::strptime("%I:%M %p %d %B %Y", &text)
-        .and_then(|local| local.in_tz("Asia/Manila"))
+        .and_then(|local| local.to_zoned_datetime(TimeZone::fixed(PHILIPPINE_TIME)))
         .map(|zoned| zoned.timestamp())
         .map_err(|_| error())
 }
@@ -339,4 +345,19 @@ fn horizon(text: &str) -> Option<Horizon> {
         min: SignedDuration::from_mins(*minutes.iter().min()?),
         max: SignedDuration::from_mins(*minutes.iter().max()?),
     })
+}
+
+/// Writes a timestamp as RFC 3339 in Philippine time to the whole second, such as `2026-12-06T13:52:00+08:00`.
+pub fn serialize_local<S: Serializer>(timestamp: &Timestamp, serializer: S) -> Result<S::Ok, S::Error> {
+    let whole_seconds = Timestamp::from_second(timestamp.as_second()).map_err(serde::ser::Error::custom)?;
+
+    serializer.collect_str(&whole_seconds.display_with_offset(PHILIPPINE_TIME))
+}
+
+/// A clock time in Philippine time, such as `1:52 PM`.
+pub fn clock(timestamp: Timestamp) -> String {
+    timestamp
+        .to_zoned_datetime(TimeZone::fixed(PHILIPPINE_TIME))
+        .strftime("%-I:%M %p")
+        .to_string()
 }

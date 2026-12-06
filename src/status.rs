@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::pagasa::{Advisory, Area, Product, Statement, Watch, Window};
+use crate::pagasa::{Advisory, Area, Product, Statement, Watch, Window, clock, serialize_local};
 use crate::places::{Coordinates, Nearby, Places};
 
 pub const DEFAULT_RADIUS_KM: f64 = 15.0;
@@ -31,6 +31,7 @@ pub struct Status {
     pub experienced: Vec<Hit>,
     pub watch: Option<WatchHit>,
     pub radius_km: f64,
+    #[serde(serialize_with = "serialize_local")]
     pub as_of: Timestamp,
 }
 
@@ -42,12 +43,15 @@ pub struct Hit {
     pub distance_km: f64,
     pub window: Window,
     pub advisory: u32,
+    #[serde(serialize_with = "serialize_local")]
     pub issued_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WatchHit {
+    #[serde(serialize_with = "serialize_local")]
     pub issued_at: Timestamp,
+    #[serde(serialize_with = "serialize_local")]
     pub until: Timestamp,
 }
 
@@ -207,13 +211,6 @@ fn summary(level: Level, expected: &[Hit], experienced: &[Hit], watch: Option<&W
     }
 
     line
-}
-
-fn clock(timestamp: Timestamp) -> String {
-    timestamp
-        .in_tz("Asia/Manila")
-        .map(|local| local.strftime("%-I:%M %p").to_string())
-        .unwrap_or_else(|_| timestamp.to_string())
 }
 
 fn range(window: Window) -> String {

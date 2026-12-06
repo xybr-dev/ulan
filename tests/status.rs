@@ -211,8 +211,25 @@ fn it_serializes_for_the_shortcut() {
     let json = serde_json::to_value(assess(&live(), border, AFTERNOON)).unwrap();
 
     assert_eq!(json["level"], "nearby");
-    assert_eq!(json["as_of"], "2026-12-06T06:00:00Z");
+    assert_eq!(json["as_of"], "2026-12-06T14:00:00+08:00");
     assert_eq!(json["experienced"][0]["name"], "Hilongos");
-    assert_eq!(json["experienced"][0]["window"]["to"], "2026-12-06T07:52:00Z");
-    assert_eq!(json["watch"]["until"], "2026-12-06T14:00:00Z");
+    assert_eq!(json["experienced"][0]["window"]["to"], "2026-12-06T15:52:00+08:00");
+    assert_eq!(json["experienced"][0]["issued_at"], "2026-12-06T13:52:00+08:00");
+    assert_eq!(json["watch"]["until"], "2026-12-06T22:00:00+08:00");
+}
+
+#[test]
+fn it_drops_fractions_of_a_second_from_the_json() {
+    let border = Coordinates {
+        lat: 10.5487,
+        lon: 124.79707,
+    };
+    let now = at("2026-12-06T06:00:00.987654321Z");
+
+    let status = status::assess(&live(), border, status::DEFAULT_RADIUS_KM, now, Places::get());
+
+    assert_eq!(
+        serde_json::to_value(status).unwrap()["as_of"],
+        "2026-12-06T14:00:00+08:00"
+    );
 }
