@@ -19,6 +19,7 @@ pub struct Municipality {
     pub province: String,
     pub name: String,
     pub centroid: Coordinates,
+    key: String,
     polygons: Vec<Polygon>,
     bounds: Bounds,
 }
@@ -71,7 +72,7 @@ impl Places {
         let mut by_key = HashMap::with_capacity(records.len());
 
         for record in records {
-            by_key.insert(record.key, municipalities.len());
+            by_key.insert(record.key.clone(), municipalities.len());
 
             let polygons: Vec<Polygon> = record.polygons.into_iter().map(Polygon).collect();
             let bounds = Bounds::of(&polygons);
@@ -84,6 +85,7 @@ impl Places {
                     lat: record.lat,
                     lon: record.lon,
                 },
+                key: record.key,
                 polygons,
                 bounds,
             });
@@ -135,6 +137,20 @@ impl Places {
 }
 
 impl Municipality {
+    /// Whether a PAGASA area such as `#Leyte(Abuyog)` names this municipality; no municipalities means the whole province.
+    pub fn is_named_by(&self, province: &str, municipalities: &[String]) -> bool {
+        if !self.key.starts_with(&format!("{}|", normalize(province))) {
+            return false;
+        }
+
+        municipalities.is_empty() || municipalities.iter().any(|name| self.key == key(province, name))
+    }
+
+    /// The name without a leading "City of", the way people say it.
+    pub fn short_name(&self) -> &str {
+        self.name.strip_prefix("City of ").unwrap_or(&self.name)
+    }
+
     pub fn distance_km(&self, point: Coordinates) -> f64 {
         let project = Projection::around(point);
 
