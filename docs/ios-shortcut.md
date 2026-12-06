@@ -2,11 +2,16 @@
 
 A Shortcut that asks Ulan whether thunderstorms are near you and shows the answer as a short notification.
 
+These steps use `ulan.example.com`. Replace it with the address of your own deployment, as set up in the [README](../README.md). The `X-api-secret` header is optional: send it only if you protected your domain with a secret, and leave it out otherwise.
+
 The steps follow how Shortcuts works as I know it. They have not been tried on a device, so expect small differences in action names and menus.
 
 ## Check the endpoint first
 
 ```sh
+curl "https://ulan.example.com/api/status?lat=10.5487&lon=124.797"
+
+# with a secret
 curl -H "X-api-secret: <secret>" "https://ulan.example.com/api/status?lat=10.5487&lon=124.797"
 ```
 
@@ -36,7 +41,7 @@ Create a new Shortcut named "Ulan" with these actions, in order:
 4. **Text**: `https://ulan.example.com/api/status?lat=` then the Latitude variable, `&lon=` then the Longitude variable
 5. **Get Contents of URL** with the Text from step 4
    - Show More, Method **GET**
-   - Headers: `X-api-secret` = your secret
+   - Headers: `X-api-secret` = your secret (only if you set one up)
 6. **Get Dictionary Value** for `summary` from the result of step 5
 7. **Get Dictionary Value** for `level` from the result of step 5
 8. **Show Notification** with the summary from step 6
